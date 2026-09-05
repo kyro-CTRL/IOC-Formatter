@@ -5,60 +5,107 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>IOC Formatter — Prototype v0.1</title>
 <style>
+  /* ===== Palette (light = default) ===== */
   :root{
-    --bg:#0f141a; --panel:#161d26; --border:#26313d; --text:#e6edf3; --muted:#8b98a5;
-    --accent:#3fb950; --danger:#f85149; --warn:#d29922; --info:#58a6ff; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+    --primary:#2563EB; --primary-hover:#1D4ED8; --primary-text-on:#FFFFFF;
+    --secondary-border:#64748B;
+    --bg:#F8FAFC; --panel:#FFFFFF; --border:#E2E8F0;
+    --text:#1E293B; --muted:#64748B; --mono-text:#334155;
+    --row-odd:#FFFFFF; --row-even:#F1F5F9;
+    --safe:#16A34A; --warn:#D97706; --error:#DC2626;
+    --safe-bg:#ECFDF5; --warn-bg:#FFFBEB; --error-bg:#FEF2F2;
+    --chip-ip:#3B82F6; --chip-domain:#6366F1; --chip-url:#8B5CF6; --chip-hash:#0EA5E9; --chip-email:#14B8A6; --chip-cve:#F59E0B; --chip-other:#64748B;
+    --field-bg:#FFFFFF; --shadow:0 1px 2px rgba(15,23,42,.06);
+    --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  /* ===== Dark mode: same hues, inverted neutrals ===== */
+  [data-theme="dark"]{
+    --primary:#3B82F6; --primary-hover:#2563EB;
+    --secondary-border:#94A3B8;
+    --bg:#0F172A; --panel:#1E293B; --border:#334155;
+    --text:#F1F5F9; --muted:#94A3B8; --mono-text:#CBD5E1;
+    --row-odd:#1E293B; --row-even:#243449;
+    --safe:#22C55E; --warn:#F59E0B; --error:#F87171;
+    --safe-bg:rgba(22,163,74,.15); --warn-bg:rgba(217,119,6,.15); --error-bg:rgba(220,38,38,.15);
+    --field-bg:#0F172A; --shadow:none;
   }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
-  header{padding:14px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;transition:background .2s,color .2s}
+  a{color:var(--primary)}
+  header{padding:14px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:12px;background:var(--panel)}
   header h1{font-size:17px;margin:0;font-weight:600}
   header .tag{font-size:11px;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:10px}
+  header .tag.safe{color:var(--safe);border-color:var(--safe)}
+  header .spacer{flex:1}
   main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px 22px}
   @media (max-width:980px){main{grid-template-columns:1fr}}
-  .panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}
-  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
-  textarea{width:100%;min-height:260px;background:#0b0f14;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:10px;font:12.5px/1.5 var(--mono);resize:vertical}
-  textarea[readonly]{color:#c9d1d9}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px;box-shadow:var(--shadow)}
+  .panel h2{font-size:12.5px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px;font-weight:600}
+  textarea{width:100%;min-height:260px;background:var(--field-bg);color:var(--mono-text);border:1px solid var(--border);border-radius:6px;padding:10px;font:12.5px/1.5 var(--mono);resize:vertical}
+  textarea::placeholder{color:var(--muted)}
+  textarea:focus{outline:2px solid var(--primary);outline-offset:-1px}
   .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
-  button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
-  button:hover{border-color:#8b98a5}
-  button.primary{background:var(--accent);color:#04130a;border-color:var(--accent);font-weight:600}
-  button.danger{background:transparent;color:var(--danger);border-color:var(--danger)}
+  /* Buttons */
+  button{background:var(--panel);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
+  button:hover{border-color:var(--secondary-border)}
+  button.primary{background:var(--primary);color:var(--primary-text-on);border-color:var(--primary);font-weight:600}
+  button.primary:hover,button.primary:active{background:var(--primary-hover);border-color:var(--primary-hover)}
+  button.secondary{background:transparent;color:var(--text);border:1px solid var(--secondary-border)}
+  button.secondary:hover{background:var(--row-even)}
+  button.danger{background:transparent;color:var(--error);border-color:var(--error)}
   button:disabled{opacity:.45;cursor:not-allowed}
   label.opt{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
-  select,input[type=file]{background:#0b0f14;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:13px}
+  select,input[type=file]{background:var(--field-bg);color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:13px}
+  input[type=checkbox]{accent-color:var(--primary)}
   /* Direction toggle */
   .toggle{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
   .toggle button{border:0;border-radius:0;background:transparent;padding:6px 12px}
-  .toggle button.active{background:#2d333b;font-weight:600}
-  .toggle button.active.live{background:#5a1e1e;color:#ffb3b3}
-  .warn{border:1px solid var(--warn);background:#2b230f;color:#f0c674;border-radius:6px;padding:10px;font-size:13px;margin:10px 0}
+  .toggle button.active{background:var(--primary);color:#fff;font-weight:600}
+  .toggle button.active.live{background:var(--warn)}
+  .warn{border:1px solid var(--warn);background:var(--warn-bg);color:var(--warn);border-radius:6px;padding:10px;font-size:13px;margin:10px 0}
+  .warn strong{color:var(--warn)}
+  /* Stats */
   .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px}
-  .stat{background:#0b0f14;border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+  .stat{background:var(--row-even);border:1px solid var(--border);border-radius:6px;padding:8px 10px}
   .stat b{display:block;font-size:20px;font-weight:600}
   .stat span{color:var(--muted);font-size:11.5px}
-  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+  .stat.err b{color:var(--error)}
+  .modeinfo{font-size:12.5px;color:var(--muted);margin-bottom:8px}
+  .modeinfo.live{color:var(--warn)}
+  .modeinfo.safe{color:var(--safe)}
+  /* Tables */
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px;border:1px solid var(--border);border-radius:6px;overflow:hidden}
   th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left;vertical-align:top}
-  th{color:var(--muted);font-weight:500}
-  td.val{font-family:var(--mono);word-break:break-all}
-  td.num{text-align:right;color:var(--muted)}
-  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--border);color:var(--muted)}
-  .badge.def{color:var(--accent);border-color:var(--accent)}
-  .badge.fang{color:var(--danger);border-color:var(--danger)}
+  th{color:var(--muted);font-weight:500;background:var(--row-even)}
+  tbody tr:nth-child(odd){background:var(--row-odd)}
+  tbody tr:nth-child(even){background:var(--row-even)}
+  td.val{font-family:var(--mono);color:var(--mono-text);word-break:break-all}
+  td.err{font-family:var(--mono);color:var(--error);word-break:break-all}
+  /* Badges */
+  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--border);color:var(--muted);white-space:nowrap}
+  .badge.def{color:var(--safe);border-color:var(--safe);background:var(--safe-bg)}
+  .badge.fang{color:var(--warn);border-color:var(--warn);background:var(--warn-bg)}
+  /* IOC type chips (colored by category) */
+  .chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:600;padding:2px 9px;border-radius:999px;color:#fff;background:var(--chip-color,var(--chip-other));white-space:nowrap}
+  .chip small{font-weight:500;opacity:.9}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+  .chips .chip{cursor:pointer;border:2px solid transparent;user-select:none}
+  .chips .chip.off{background:transparent;color:var(--chip-color,var(--chip-other));border-color:var(--chip-color,var(--chip-other))}
   .muted{color:var(--muted);font-size:12.5px}
-  details{margin-top:10px}
-  summary{cursor:pointer;color:var(--muted)}
-  code{font-family:var(--mono);font-size:12px;background:#0b0f14;padding:1px 5px;border-radius:4px}
-  #toast{position:fixed;bottom:18px;right:18px;background:#21262d;border:1px solid var(--border);padding:8px 14px;border-radius:6px;opacity:0;transition:opacity .2s}
+  details{margin-top:12px}
+  summary{cursor:pointer;color:var(--muted);font-weight:500}
+  code{font-family:var(--mono);font-size:12px;background:var(--row-even);padding:1px 5px;border-radius:4px}
+  #toast{position:fixed;bottom:18px;right:18px;background:var(--text);color:var(--bg);padding:8px 14px;border-radius:6px;opacity:0;transition:opacity .2s;font-size:13px}
   #toast.show{opacity:1}
 </style>
 </head>
 <body>
 <header>
   <h1>IOC Formatter</h1>
-  <span class="tag">Prototype v0.1 · single-file · client-side only</span>
-  <span class="tag">Default rendering: DEFANGED</span>
+  <span class="tag">Prototype v0.2 · single-file · client-side only</span>
+  <span class="tag safe">Default rendering: DEFANGED</span>
+  <span class="spacer"></span>
+  <button id="themeToggle" class="secondary" title="Toggle light / dark">Dark mode</button>
 </header>
 
 <main>
@@ -68,8 +115,8 @@
     <textarea id="input" placeholder="Paste raw IOCs here. Any mix of newline / comma / tab / space separated. Fanged and defanged tokens may be mixed."></textarea>
     <div class="row">
       <input type="file" id="file" accept=".txt,.csv,text/plain,text/csv">
-      <button id="btnSample">Load sample</button>
-      <button id="btnClear" class="danger">Clear</button>
+      <button id="btnSample" class="secondary">Load sample</button>
+      <button id="btnClear" class="secondary">Clear</button>
     </div>
 
     <h2 style="margin-top:16px">2. Output options</h2>
@@ -77,7 +124,7 @@
       <span class="muted">Direction:</span>
       <div class="toggle" id="dirToggle">
         <button data-dir="defang" class="active">Defang (safe)</button>
-        <button data-dir="fang">Fang (live)</button>
+        <button data-dir="fang">Refang (live)</button>
       </div>
       <label class="opt">Separator
         <select id="sep">
@@ -89,7 +136,7 @@
       <label class="opt"><input type="checkbox" id="emptyGroups"> Show empty groups</label>
     </div>
     <div class="row">
-      <button id="btnProcess" class="primary">Process IOCs</button>
+      <button id="btnProcess" class="primary">Format &amp; Categorize</button>
     </div>
     <div id="fangWarn" class="warn" hidden>
       <strong>Live (fanged) output requested.</strong> Output will contain clickable-shape indicators. It stays hidden until you explicitly reveal it.
@@ -100,9 +147,10 @@
   <section class="panel">
     <h2>3. Output — structured &amp; grouped</h2>
     <div class="stats" id="stats"></div>
-    <div id="modeInfo" class="muted"></div>
+    <div id="modeInfo" class="modeinfo"></div>
+    <div class="chips" id="chips" title="Click a chip to hide/show that IOC category in the output"></div>
     <div class="row">
-      <button id="btnReveal" hidden>Reveal live IOCs</button>
+      <button id="btnReveal" class="secondary" hidden>Reveal live IOCs</button>
     </div>
     <textarea id="output" readonly placeholder="Processed output appears here."></textarea>
     <div class="row">
@@ -425,7 +473,29 @@ if (typeof module !== 'undefined') module.exports = IOC;
 // ============================================================================
 (() => {
   const $ = id => document.getElementById(id);
-  const state = { direction: 'defang', result: null, source: 'txt', revealed: false };
+  const state = { direction: 'defang', result: null, source: 'txt', revealed: false, hidden: new Set() };
+
+  // ---- IOC category chips: palette colors + which type ids each chip covers ----
+  const CATS = [
+    { id:'ip',     label:'IP',     color:'var(--chip-ip)',     types:['ipv4','ipv6'] },
+    { id:'domain', label:'Domain', color:'var(--chip-domain)', types:['domain'] },
+    { id:'url',    label:'URL',    color:'var(--chip-url)',    types:['url'] },
+    { id:'hash',   label:'Hash',   color:'var(--chip-hash)',   types:['md5','sha1','sha256','sha512'] },
+    { id:'email',  label:'Email',  color:'var(--chip-email)',  types:['email'] },
+    { id:'cve',    label:'CVE',    color:'var(--chip-cve)',    types:['cve'] },
+    { id:'other',  label:'Host artifacts', color:'var(--chip-other)', types:['regkey','filepath','filename','mutex'] },
+  ];
+  const catOfType = Object.fromEntries(CATS.flatMap(c => c.types.map(t => [t, c])));
+
+  // ---- Theme (light default per palette; dark via data-theme). Persisted. ----
+  const THEME_KEY = 'iocfmt-theme';
+  function applyTheme(t) {
+    document.documentElement.dataset.theme = t;
+    $('themeToggle').textContent = t === 'dark' ? 'Light mode' : 'Dark mode';
+    try { localStorage.setItem(THEME_KEY, t); } catch {}
+  }
+  applyTheme((() => { try { return localStorage.getItem(THEME_KEY); } catch { return null; } })() || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  $('themeToggle').onclick = () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
 
   const SAMPLE = `192.168.1.10 , 192.168.1.10,10.0.0.5
 evil.com, EVIL.com  malicious-update[.]net
@@ -468,22 +538,46 @@ Global\\MtxSvcHostRun
     const text = $('input').value;
     if (!text.trim()) { toast('Nothing to process'); return; }
     state.result = IOC.process(text, { source: state.source });
-    state.revealed = false;
+    state.revealed = false; state.hidden.clear();
     render();
   };
   $('btnReveal').onclick = () => { state.revealed = true; render(); };
 
   function opts() { return { direction: state.direction, separator: $('sep').value, sort: $('sort').checked, emptyGroups: $('emptyGroups').checked }; }
 
+  // View = full result minus categories hidden via chips (affects output text, table, exports).
+  function view() {
+    const r = state.result; if (!state.hidden.size) return r;
+    const groups = {};
+    for (const [t, recs] of Object.entries(r.groups)) if (!state.hidden.has(catOfType[t]?.id)) groups[t] = recs;
+    return { ...r, groups };
+  }
+
+  function renderChips(r) {
+    clear($('chips'));
+    for (const c of CATS) {
+      const n = c.types.reduce((k, t) => k + (r.groups[t]?.length || 0), 0);
+      if (!n) continue;
+      const chip = el('span', 'chip' + (state.hidden.has(c.id) ? ' off' : ''));
+      chip.style.setProperty('--chip-color', c.color);
+      chip.textContent = c.label + ' ';
+      const cnt = el('small'); cnt.textContent = n; chip.append(cnt);
+      chip.onclick = () => { state.hidden.has(c.id) ? state.hidden.delete(c.id) : state.hidden.add(c.id); render(); };
+      $('chips').append(chip);
+    }
+  }
+
   function render() {
-    const r = state.result, s = r.stats;
+    const full = state.result, s = full.stats, r = view();
+    renderChips(full);
     // stats
     const stats = [['Tokens in', s.tokens], ['Unique IOCs', s.unique], ['Duplicates removed', s.dupes], ['Rejected', s.rejected], ['Fanged in', s.fangedIn], ['Defanged in', s.defangedIn]];
     clear($('stats'));
-    for (const [k, v] of stats) { const d = el('div', 'stat'); const b = el('b'); b.textContent = v; const sp = el('span'); sp.textContent = k; d.append(b, sp); $('stats').append(d); }
+    for (const [k, v] of stats) { const d = el('div', 'stat' + (k === 'Rejected' && v ? ' err' : '')); const b = el('b'); b.textContent = v; const sp = el('span'); sp.textContent = k; d.append(b, sp); $('stats').append(d); }
     // mode detection message (shown, not silent)
     let mode = s.defangedIn && s.fangedIn ? 'Mixed input detected — each token routed independently.' : s.defangedIn ? 'Defanged input detected → refang path.' : 'Fanged input detected → defang path.';
     $('modeInfo').textContent = `${mode} Rendering: ${state.direction === 'fang' ? 'FANGED (live)' : 'DEFANGED (safe)'}.`;
+    $('modeInfo').className = 'modeinfo ' + (state.direction === 'fang' ? 'live' : 'safe');
 
     const gated = state.direction === 'fang' && !state.revealed;
     $('btnReveal').hidden = !gated;
@@ -494,24 +588,24 @@ Global\\MtxSvcHostRun
     const tb = $('table').querySelector('tbody'); clear(tb);
     for (const row of IOC.flatten(r, state.direction)) {
       const tr = el('tr');
-      const t1 = el('td'); t1.textContent = row.label;
+      const t1 = el('td'); const chip = el('span', 'chip'); chip.style.setProperty('--chip-color', catOfType[row.type]?.color || 'var(--chip-other)'); chip.textContent = row.label; t1.append(chip);
       const t2 = el('td', 'val'); t2.textContent = gated ? '••••••••' : row.value;
       const t3 = el('td'); const bd = el('span', 'badge ' + (row.inputMode === 'defanged' ? 'def' : 'fang')); bd.textContent = row.inputMode; t3.append(bd);
       tr.append(t1, t2, t3); tb.append(tr);
     }
     const rb = $('rejTable').querySelector('tbody'); clear(rb); $('rejCount').textContent = r.rejected.length;
-    for (const rj of r.rejected) { const tr = el('tr'); const a = el('td', 'val'); a.textContent = rj.token; const b = el('td'); b.textContent = rj.reason; tr.append(a, b); rb.append(tr); }
+    for (const rj of r.rejected) { const tr = el('tr'); const a = el('td', 'err'); a.textContent = rj.token; const b = el('td'); b.textContent = rj.reason; tr.append(a, b); rb.append(tr); }
   }
 
-  function resetOutput() { state.result = null; $('output').value = ''; clear($('stats')); $('modeInfo').textContent = ''; clear($('table').querySelector('tbody')); clear($('rejTable').querySelector('tbody')); $('rejCount').textContent = '0'; ['btnCopy','btnTxt','btnCsv','btnJson','btnMisp','btnStix'].forEach(id => $(id).disabled = true); $('btnReveal').hidden = true; }
+  function resetOutput() { state.result = null; state.hidden.clear(); clear($('chips')); $('output').value = ''; clear($('stats')); $('modeInfo').textContent = ''; clear($('table').querySelector('tbody')); clear($('rejTable').querySelector('tbody')); $('rejCount').textContent = '0'; ['btnCopy','btnTxt','btnCsv','btnJson','btnMisp','btnStix'].forEach(id => $(id).disabled = true); $('btnReveal').hidden = true; }
 
   // ---- exports ----
   $('btnCopy').onclick = async () => { try { await navigator.clipboard.writeText($('output').value); toast('Copied'); } catch { $('output').select(); document.execCommand('copy'); toast('Copied'); } };
   $('btnTxt').onclick  = () => download('iocs.txt', $('output').value, 'text/plain');
-  $('btnCsv').onclick  = () => download('iocs.csv', IOC.exportCsv(state.result, state.direction), 'text/csv');
-  $('btnJson').onclick = () => download('iocs.json', IOC.exportJson(state.result, state.direction), 'application/json');
-  $('btnMisp').onclick = () => confirmLive() && download('iocs-misp.json', IOC.exportMisp(state.result), 'application/json');
-  $('btnStix').onclick = () => confirmLive() && download('iocs-stix.json', IOC.exportStix(state.result), 'application/json');
+  $('btnCsv').onclick  = () => download('iocs.csv', IOC.exportCsv(view(), state.direction), 'text/csv');
+  $('btnJson').onclick = () => download('iocs.json', IOC.exportJson(view(), state.direction), 'application/json');
+  $('btnMisp').onclick = () => confirmLive() && download('iocs-misp.json', IOC.exportMisp(view()), 'application/json');
+  $('btnStix').onclick = () => confirmLive() && download('iocs-stix.json', IOC.exportStix(view()), 'application/json');
   function confirmLive() { return confirm('MISP/STIX exports contain FANGED (live) machine-readable values by design. Continue?'); }
 
   function download(name, content, mime) {
