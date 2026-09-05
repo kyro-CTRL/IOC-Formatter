@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IOC Formatter — Prototype v0.1</title>
+<style>
+  :root{
+    --bg:#0f141a; --panel:#161d26; --border:#26313d; --text:#e6edf3; --muted:#8b98a5;
+    --accent:#3fb950; --danger:#f85149; --warn:#d29922; --info:#58a6ff; --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+  header{padding:14px 22px;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:14px}
+  header h1{font-size:17px;margin:0;font-weight:600}
+  header .tag{font-size:11px;color:var(--muted);border:1px solid var(--border);padding:2px 8px;border-radius:10px}
+  main{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:16px 22px}
+  @media (max-width:980px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px}
+  .panel h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin:0 0 10px}
+  textarea{width:100%;min-height:260px;background:#0b0f14;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:10px;font:12.5px/1.5 var(--mono);resize:vertical}
+  textarea[readonly]{color:#c9d1d9}
+  .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+  button{background:#21262d;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:7px 12px;cursor:pointer;font-size:13px}
+  button:hover{border-color:#8b98a5}
+  button.primary{background:var(--accent);color:#04130a;border-color:var(--accent);font-weight:600}
+  button.danger{background:transparent;color:var(--danger);border-color:var(--danger)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  label.opt{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+  select,input[type=file]{background:#0b0f14;color:var(--text);border:1px solid var(--border);border-radius:6px;padding:5px 8px;font-size:13px}
+  /* Direction toggle */
+  .toggle{display:inline-flex;border:1px solid var(--border);border-radius:6px;overflow:hidden}
+  .toggle button{border:0;border-radius:0;background:transparent;padding:6px 12px}
+  .toggle button.active{background:#2d333b;font-weight:600}
+  .toggle button.active.live{background:#5a1e1e;color:#ffb3b3}
+  .warn{border:1px solid var(--warn);background:#2b230f;color:#f0c674;border-radius:6px;padding:10px;font-size:13px;margin:10px 0}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px}
+  .stat{background:#0b0f14;border:1px solid var(--border);border-radius:6px;padding:8px 10px}
+  .stat b{display:block;font-size:20px;font-weight:600}
+  .stat span{color:var(--muted);font-size:11.5px}
+  table{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+  th,td{border-bottom:1px solid var(--border);padding:6px 8px;text-align:left;vertical-align:top}
+  th{color:var(--muted);font-weight:500}
+  td.val{font-family:var(--mono);word-break:break-all}
+  td.num{text-align:right;color:var(--muted)}
+  .badge{display:inline-block;font-size:11px;padding:1px 7px;border-radius:9px;border:1px solid var(--border);color:var(--muted)}
+  .badge.def{color:var(--accent);border-color:var(--accent)}
+  .badge.fang{color:var(--danger);border-color:var(--danger)}
+  .muted{color:var(--muted);font-size:12.5px}
+  details{margin-top:10px}
+  summary{cursor:pointer;color:var(--muted)}
+  code{font-family:var(--mono);font-size:12px;background:#0b0f14;padding:1px 5px;border-radius:4px}
+  #toast{position:fixed;bottom:18px;right:18px;background:#21262d;border:1px solid var(--border);padding:8px 14px;border-radius:6px;opacity:0;transition:opacity .2s}
+  #toast.show{opacity:1}
+</style>
+</head>
+<body>
+<header>
+  <h1>IOC Formatter</h1>
+  <span class="tag">Prototype v0.1 · single-file · client-side only</span>
+  <span class="tag">Default rendering: DEFANGED</span>
+</header>
+
+<main>
+  <!-- ===================== INPUT PANEL (Stage A) ===================== -->
+  <section class="panel">
+    <h2>1. Input — paste or upload (.txt / .csv)</h2>
+    <textarea id="input" placeholder="Paste raw IOCs here. Any mix of newline / comma / tab / space separated. Fanged and defanged tokens may be mixed."></textarea>
+    <div class="row">
+      <input type="file" id="file" accept=".txt,.csv,text/plain,text/csv">
+      <button id="btnSample">Load sample</button>
+      <button id="btnClear" class="danger">Clear</button>
+    </div>
+
+    <h2 style="margin-top:16px">2. Output options</h2>
+    <div class="row">
+      <span class="muted">Direction:</span>
+      <div class="toggle" id="dirToggle">
+        <button data-dir="defang" class="active">Defang (safe)</button>
+        <button data-dir="fang">Fang (live)</button>
+      </div>
+      <label class="opt">Separator
+        <select id="sep">
+          <option value="comma">comma, no whitespace</option>
+          <option value="newline">one per line</option>
+        </select>
+      </label>
+      <label class="opt"><input type="checkbox" id="sort"> Sort A→Z within group</label>
+      <label class="opt"><input type="checkbox" id="emptyGroups"> Show empty groups</label>
+    </div>
+    <div class="row">
+      <button id="btnProcess" class="primary">Process IOCs</button>
+    </div>
+    <div id="fangWarn" class="warn" hidden>
+      <strong>Live (fanged) output requested.</strong> Output will contain clickable-shape indicators. It stays hidden until you explicitly reveal it.
+    </div>
+  </section>
+
+  <!-- ===================== OUTPUT PANEL (Stage G/H) ===================== -->
+  <section class="panel">
+    <h2>3. Output — structured &amp; grouped</h2>
+    <div class="stats" id="stats"></div>
+    <div id="modeInfo" class="muted"></div>
+    <div class="row">
+      <button id="btnReveal" hidden>Reveal live IOCs</button>
+    </div>
+    <textarea id="output" readonly placeholder="Processed output appears here."></textarea>
+    <div class="row">
+      <button id="btnCopy" disabled>Copy</button>
+      <button id="btnTxt" disabled>Download .txt</button>
+      <button id="btnCsv" disabled>Export CSV</button>
+      <button id="btnJson" disabled>Export JSON</button>
+      <button id="btnMisp" disabled>Export MISP-style</button>
+      <button id="btnStix" disabled>Export STIX-like</button>
+    </div>
+
+    <details open>
+      <summary>Per-type table</summary>
+      <table id="table"><thead><tr><th>Type</th><th>Value (as rendered)</th><th>Input mode</th></tr></thead><tbody></tbody></table>
+    </details>
+    <details>
+      <summary>Rejected / unrecognized tokens (<span id="rejCount">0</span>)</summary>
+      <table id="rejTable"><thead><tr><th>Token</th><th>Reason</th></tr></thead><tbody></tbody></table>
+    </details>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+// ============================================================================
+// IOC processing core (pure functions, no DOM). Testable in Node via tests/run-tests.js
+// ============================================================================
+// ==CORE-START==
+const IOC = (() => {
+  'use strict';
+
+  // ---- Type registry: display order, labels, MISP/STIX mapping, defang flag ----
+  const TYPES = [
+    { id:'ipv4',     label:'IP Addresses',   defang:true,  misp:'ip-dst',        stix:'ipv4-addr:value' },
+    { id:'ipv6',     label:'IPv6 Addresses', defang:true,  misp:'ip-dst',        stix:'ipv6-addr:value' },
+    { id:'domain',   label:'Domains',        defang:true,  misp:'domain',        stix:'domain-name:value' },
+    { id:'url',      label:'URLs',           defang:true,  misp:'url',           stix:'url:value' },
+    { id:'md5',      label:'MD5',            defang:false, misp:'md5',           stix:"file:hashes.'MD5'" },
+    { id:'sha1',     label:'SHA1',           defang:false, misp:'sha1',          stix:"file:hashes.'SHA-1'" },
+    { id:'sha256',   label:'SHA256',         defang:false, misp:'sha256',        stix:"file:hashes.'SHA-256'" },
+    { id:'sha512',   label:'SHA512',         defang:false, misp:'sha512',        stix:"file:hashes.'SHA-512'" },
+    { id:'email',    label:'Emails',         defang:true,  misp:'email-src',     stix:'email-addr:value' },
+    { id:'cve',      label:'CVEs',           defang:false, misp:'vulnerability', stix:'vulnerability:name' },
+    { id:'regkey',   label:'Registry Keys',  defang:false, misp:'regkey',        stix:'windows-registry-key:key' },
+    { id:'filepath', label:'File Paths',     defang:false, misp:'filename',      stix:'file:name' },
+    { id:'filename', label:'File Names',     defang:false, misp:'filename',      stix:'file:name' },
+    { id:'mutex',    label:'Mutexes',        defang:false, misp:'mutex',         stix:'mutex:name' },
+  ];
+  const TYPE_BY_ID = Object.fromEntries(TYPES.map(t => [t.id, t]));
+
+  // ---- Stage B: Preprocessing / tokenizer -----------------------------------
+  // Tokens containing back-slashes or starting with "/" are treated as paths and
+  // are NOT split on spaces (e.g. "C:\Program Files\x.exe").
+  const PATHLIKE = /(^[A-Za-z]:\\|^\\\\|^\/|^(HK|Global\\|Local\\|Session\\))/i;
+
+  function stripWrap(tok) {
+    // Strip wrapping quotes/brackets and trailing list punctuation. We do NOT
+    // strip a trailing "." because it can be significant in paths/filenames.
+    return tok.replace(/^["'`<(\[{]+/, '').replace(/["'`>)\]}]+$/, '').replace(/[,;]+$/, '').trim();
+  }
+
+  function tokenize(text) {
+    const out = [];
+    for (const line of String(text).split(/\r?\n/)) {
+      for (let piece of line.split(/[,;\t|]+/)) {
+        piece = piece.trim();
+        if (!piece) continue;
+        if (PATHLIKE.test(piece)) { out.push(stripWrap(piece)); continue; }
+        for (const t of piece.split(/\s+/)) { const s = stripWrap(t); if (s) out.push(s); }
+      }
+    }
+    return out.filter(Boolean);
+  }
+
+  // Minimal RFC-4180-ish CSV parser (handles quoted cells with commas).
+  function parseCsv(text) {
+    const rows = []; let row = [], cell = '', q = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (q) {
+        if (c === '"' && text[i+1] === '"') { cell += '"'; i++; }
+        else if (c === '"') q = false;
+        else cell += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { row.push(cell); cell = ''; }
+      else if (c === '\n' || c === '\r') {
+        if (c === '\r' && text[i+1] === '\n') i++;
+        row.push(cell); rows.push(row); row = []; cell = '';
+      } else cell += c;
+    }
+    if (cell.length || row.length) { row.push(cell); rows.push(row); }
+    return rows.filter(r => r.some(c => c.trim() !== ''));
+  }
+
+  // CSV → tokens. Drops a header row and any pure-metadata column (e.g. "type"
+  // column containing plain words like ip/domain/hash) so only values flow on.
+  function tokensFromCsv(text) {
+    const rows = parseCsv(text);
+    if (!rows.length) return [];
+    const isPlainWord = c => /^[A-Za-z_ -]{0,24}$/.test(c.trim());
+    const width = Math.max(...rows.map(r => r.length));
+    const keepCol = [];
+    for (let c = 0; c < width; c++) {
+      const cells = rows.slice(1).map(r => (r[c] || '').trim()).filter(Boolean);
+      keepCol[c] = cells.length === 0 ? false : !cells.every(isPlainWord);
+    }
+    const headerLike = rows.length > 1 && rows[0].every(c => isPlainWord(c) || classify(refang(c.trim())).type === 'unknown');
+    const body = headerLike ? rows.slice(1) : rows;
+    const tokens = [];
+    for (const r of body) r.forEach((cell, c) => { if (keepCol[c]) tokens.push(...tokenize(cell)); });
+    return tokens;
+  }
+
+  // ---- Stage C: Input mode detector (per token) -------------------------------
+  const DEFANG_MARKS = /hxxp|fxp|\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)|\[at\]|\(at\)|\[@\]|\[:\/\/\]|\[:\]\/\/|\[:\]|\\\./i;
+  const looksDefanged = tok => DEFANG_MARKS.test(tok);
+
+  // ---- Stage E: Refang (reverse substitution). Idempotent on fanged input. ----
+  function refang(tok) {
+    return tok
+      .replace(/hxxps/gi, m => (m[0] === 'H' ? 'HTTPS' : 'https'))
+      .replace(/hxxp/gi,  m => (m[0] === 'H' ? 'HTTP'  : 'http'))
+      .replace(/fxp/gi, 'ftp')
+      .replace(/\[:\/\/\]|\[:\]\/\//g, '://')
+      .replace(/\[:\]/g, ':')
+      .replace(/\[\.\]|\(\.\)|\{\.\}|\[dot\]|\(dot\)/gi, '.')
+      .replace(/\\\./g, '.')
+      .replace(/\[at\]|\(at\)|\[@\]/gi, '@');
+  }
+
+  // ---- Stage D5: Defang engine. Idempotent (operates on refanged canonical). ----
+  function defangHost(host) { return host.replace(/\./g, '[.]'); }
+  function defang(value, type) {
+    const v = refang(value);
+    switch (type) {
+      case 'ipv4':   return defangHost(v);
+      case 'ipv6':   return v.replace(/:/g, '[:]');
+      case 'domain': return defangHost(v);
+      case 'email':  return v.replace('@', '[at]');           // per agreed sample: dots in email domain untouched
+      case 'url': {
+        // scheme://host[:port]/path — defang scheme + host only, path left intact
+        const m = v.match(/^([a-z][a-z0-9+.-]*):\/\/([^\/?#]*)(.*)$/i);
+        if (!m) { const n = v.match(/^([^\/?#]*)(.*)$/); return defangHost(n[1]) + n[2]; }
+        const scheme = m[1].replace(/^http/i, s => (s === 'HTTP' ? 'HXXP' : 'hxxp')).replace(/^ftp$/i, 'fxp');
+        return scheme + '[://]' + defangHost(m[2]) + m[3];
+      }
+      default: return v; // hashes, CVEs, regkeys, paths, mutexes are inert
+    }
+  }
+
+  // ---- Stage D1/D2: Regex classifier + validation ------------------------------
+  const RE = {
+    cve:    /^CVE-\d{4}-\d{4,7}$/i,
+    md5:    /^[a-f0-9]{32}$/i,
+    sha1:   /^[a-f0-9]{40}$/i,
+    sha256: /^[a-f0-9]{64}$/i,
+    sha512: /^[a-f0-9]{128}$/i,
+    email:  /^[A-Za-z0-9._%+\-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,63}$/,
+    ipv4:   /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})(?:\/(\d{1,2}))?$/,
+    urlScheme: /^(https?|ftp|ftps|sftp|tcp|udp|smb|ws|wss):\/\/\S+$/i,
+    urlNoScheme: /^(?:www\.)?(?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,63}(?::\d{1,5})?\/\S*$/,
+    domain: /^(?=.{1,253}$)(?:(?!-)[A-Za-z0-9-]{1,63}(?<!-)\.)+(?:xn--[A-Za-z0-9]{2,59}|[A-Za-z]{2,63})$/,
+    regkey: /^(HKLM|HKCU|HKCR|HKU|HKCC|HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER|HKEY_CLASSES_ROOT|HKEY_USERS|HKEY_CURRENT_CONFIG)\\[^\x00-\x1f]+$/i,
+    mutex:  /^(Global|Local|Session\\\d+)\\[^\x00-\x1f\\]+$/i,
+    winPath:/^(?:[A-Za-z]:\\|\\\\[^\\\/:*?"<>|]+\\|%[A-Za-z_]+%\\)[^\x00-\x1f]*$/,
+    nixPath:/^(?:\/[^\/\x00\s]+)+\/?$/,
+    filename:/^[A-Za-z0-9_\-. ()\[\]]{1,200}\.(exe|dll|sys|bat|cmd|ps1|psm1|vbs|vbe|js|jse|wsf|hta|scr|pif|lnk|msi|msp|jar|class|zip|rar|7z|gz|tar|iso|img|cab|doc|docx|docm|xls|xlsx|xlsm|ppt|pptx|pdf|rtf|one|chm|apk|dmg|pkg|elf|bin|so|sh|py|pl|rb|php|asp|aspx|jsp|tmp|dat|log|txt|ini|xml|json|cfg|conf)$/i,
+  };
+
+  function validIpv4(m) {
+    for (let i = 1; i <= 4; i++) if (+m[i] > 255) return false;
+    if (m[5] !== undefined && +m[5] > 32) return false;
+    return true;
+  }
+  function validIpv6(s) {
+    if (!/^[0-9a-f:]+(?:\/\d{1,3})?$/i.test(s) || !s.includes(':')) return false;
+    const [addr, cidr] = s.split('/');
+    if (cidr !== undefined && +cidr > 128) return false;
+    const dbl = (addr.match(/::/g) || []).length;
+    if (dbl > 1 || /:::/.test(addr)) return false;
+    const groups = addr.split(':').filter(g => g !== '');
+    if (groups.some(g => g.length > 4)) return false;
+    return dbl === 1 ? groups.length <= 7 : groups.length === 8;
+  }
+
+  // Order matters: most specific first. Returns {type, value(normalized)} or
+  // {type:'unknown', reason}.
+  function classify(raw) {
+    const v = raw.trim();
+    if (!v) return { type:'unknown', reason:'empty' };
+    if (RE.cve.test(v))    return { type:'cve',    value:v.toUpperCase() };
+    if (RE.md5.test(v))    return { type:'md5',    value:v.toLowerCase() };
+    if (RE.sha1.test(v))   return { type:'sha1',   value:v.toLowerCase() };
+    if (RE.sha256.test(v)) return { type:'sha256', value:v.toLowerCase() };
+    if (RE.sha512.test(v)) return { type:'sha512', value:v.toLowerCase() };
+    if (RE.regkey.test(v)) return { type:'regkey', value:normalizeRegkey(v) };
+    if (RE.mutex.test(v))  return { type:'mutex',  value:v };
+    if (RE.winPath.test(v))return { type:'filepath', value:v };
+    if (RE.email.test(v)) { const [l, d] = v.split('@'); return { type:'email', value:l + '@' + d.toLowerCase() }; }
+    if (RE.urlScheme.test(v)) return { type:'url', value:normalizeUrl(v) };
+    const ip = v.match(RE.ipv4);
+    if (ip) return validIpv4(ip) ? { type:'ipv4', value:v } : { type:'unknown', reason:'invalid IPv4 octet/CIDR' };
+    if (v.includes(':') && validIpv6(v)) return { type:'ipv6', value:v.toLowerCase() };
+    if (RE.urlNoScheme.test(v)) return { type:'url', value:normalizeUrl(v) };
+    if (RE.filename.test(v)) return { type:'filename', value:v };
+    if (RE.domain.test(v)) return { type:'domain', value:v.toLowerCase().replace(/\.$/, '') };
+    if (RE.nixPath.test(v)) return { type:'filepath', value:v };
+    if (/^\d{1,3}(\.\d{1,3}){3}/.test(v)) return { type:'unknown', reason:'malformed IPv4' };
+    return { type:'unknown', reason:'no matching IOC pattern' };
+  }
+
+  // ---- Stage D3: Normalization helpers -----------------------------------------
+  function normalizeUrl(u) {
+    const m = u.match(/^([a-z][a-z0-9+.-]*:\/\/)([^\/?#]*)(.*)$/i);
+    if (!m) return u;                               // scheme-less URL: keep as-is except host case
+    return m[1].toLowerCase() + m[2].toLowerCase() + m[3];
+  }
+  function normalizeRegkey(k) {
+    const map = { HKEY_LOCAL_MACHINE:'HKLM', HKEY_CURRENT_USER:'HKCU', HKEY_CLASSES_ROOT:'HKCR', HKEY_USERS:'HKU', HKEY_CURRENT_CONFIG:'HKCC' };
+    return k.replace(/^[A-Za-z_]+/, root => map[root.toUpperCase()] || root.toUpperCase());
+  }
+
+  // ---- Full pipeline: tokens → grouped, deduped, validated records ------------
+  // Returns { groups: {typeId: [{value, inputMode}]}, rejected:[{token,reason}], stats }
+  function process(text, { source = 'txt' } = {}) {
+    const tokens = source === 'csv' ? tokensFromCsv(text) : tokenize(text);
+    const groups = {}; const seen = {}; const rejected = [];
+    let dupes = 0, fangedIn = 0, defangedIn = 0;
+    for (const raw of tokens) {
+      const wasDefanged = looksDefanged(raw);            // Stage C
+      const canonical = wasDefanged ? refang(raw) : raw; // Stage E (refang path) or D passthrough
+      const c = classify(canonical);                     // D1 + D2 + D3
+      if (c.type === 'unknown') { rejected.push({ token: raw, reason: c.reason }); continue; }
+      wasDefanged ? defangedIn++ : fangedIn++;
+      seen[c.type] ??= new Set(); groups[c.type] ??= [];
+      const key = c.value;                               // dedup key = normalized canonical
+      if (seen[c.type].has(key)) { dupes++; continue; }  // D4 / E4 dedup per bucket
+      seen[c.type].add(key);
+      groups[c.type].push({ value: c.value, inputMode: wasDefanged ? 'defanged' : 'fanged' });
+    }
+    const unique = Object.values(groups).reduce((n, a) => n + a.length, 0);
+    return { groups, rejected, stats: { tokens: tokens.length, unique, dupes, rejected: rejected.length, fangedIn, defangedIn } };
+  }
+
+  // ---- Stage G/H: Structuring + rendering --------------------------------------
+  function renderValue(rec, type, direction) {
+    return direction === 'fang' ? rec.value : defang(rec.value, type);
+  }
+  function structure(result, { direction = 'defang', separator = 'comma', sort = false, emptyGroups = false } = {}) {
+    const blocks = [];
+    for (const t of TYPES) {
+      const recs = result.groups[t.id] || [];
+      if (!recs.length && !emptyGroups) continue;
+      let vals = recs.map(r => renderValue(r, t.id, direction));
+      if (sort) vals = [...vals].sort((a, b) => a.localeCompare(b));
+      blocks.push(`${t.label}:\n${vals.join(separator === 'newline' ? '\n' : ',')}`);
+    }
+    return blocks.join('\n\n');
+  }
+
+  // ---- Exports ----------------------------------------------------------------
+  function flatten(result, direction) {
+    const rows = [];
+    for (const t of TYPES) for (const r of (result.groups[t.id] || []))
+      rows.push({ type: t.id, label: t.label, value: renderValue(r, t.id, direction), canonical: r.value, misp: t.misp, stix: t.stix, inputMode: r.inputMode });
+    return rows;
+  }
+  const csvCell = s => /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  function exportCsv(result, direction) {
+    const lines = ['type,value,rendering'];
+    for (const r of flatten(result, direction)) lines.push([r.type, csvCell(r.value), direction === 'fang' ? 'fanged' : 'defanged'].join(','));
+    return lines.join('\n');
+  }
+  function exportJson(result, direction) {
+    const o = { generated: new Date().toISOString(), rendering: direction === 'fang' ? 'fanged' : 'defanged', stats: result.stats, indicators: {} };
+    for (const t of TYPES) if (result.groups[t.id]?.length) o.indicators[t.id] = result.groups[t.id].map(r => renderValue(r, t.id, direction));
+    return JSON.stringify(o, null, 2);
+  }
+  // MISP-style event (simplified; attributes always carry canonical/fanged value,
+  // as MISP expects machine-readable values; to_ids left false for review).
+  function exportMisp(result) {
+    const ev = { Event: { info: 'IOC Formatter export', distribution: 0, threat_level_id: 2, analysis: 0, Attribute: [] } };
+    for (const r of flatten(result, 'fang')) ev.Event.Attribute.push({ type: r.misp, category: mispCategory(r.type), value: r.canonical, to_ids: false });
+    return JSON.stringify(ev, null, 2);
+  }
+  function mispCategory(type) {
+    if (['ipv4','ipv6','domain','url'].includes(type)) return 'Network activity';
+    if (['md5','sha1','sha256','sha512','filename','filepath'].includes(type)) return 'Payload delivery';
+    if (type === 'email') return 'Payload delivery';
+    if (type === 'cve') return 'External analysis';
+    return 'Artifacts dropped';
+  }
+  // STIX 2.1-like bundle of Indicator objects (pattern strings only; not a full
+  // validated STIX implementation).
+  function exportStix(result) {
+    const now = new Date().toISOString();
+    const bundle = { type: 'bundle', id: 'bundle--' + uuid(), objects: [] };
+    for (const r of flatten(result, 'fang')) {
+      bundle.objects.push({ type: 'indicator', spec_version: '2.1', id: 'indicator--' + uuid(), created: now, modified: now,
+        name: `${r.label}: ${defang(r.canonical, r.type)}`, pattern_type: 'stix',
+        pattern: `[${r.stix} = '${r.canonical.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}']`, valid_from: now });
+    }
+    return JSON.stringify(bundle, null, 2);
+  }
+  function uuid() {
+    if (typeof crypto !== 'undefined' && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random()*16|0; return (c === 'x' ? r : (r&0x3|0x8)).toString(16); });
+  }
+
+  return { TYPES, TYPE_BY_ID, tokenize, parseCsv, tokensFromCsv, looksDefanged, refang, defang, classify, process, structure, flatten, exportCsv, exportJson, exportMisp, exportStix };
+})();
+if (typeof module !== 'undefined') module.exports = IOC;
+// ==CORE-END==
+</script>
+
+<script>
+// ============================================================================
+// UI layer (DOM only). All user data is written with textContent / .value —
+// never innerHTML — so pasted IOCs cannot inject markup (XSS-safe rendering).
+// ============================================================================
+(() => {
+  const $ = id => document.getElementById(id);
+  const state = { direction: 'defang', result: null, source: 'txt', revealed: false };
+
+  const SAMPLE = `192.168.1.10 , 192.168.1.10,10.0.0.5
+evil.com, EVIL.com  malicious-update[.]net
+http://evil.com/payload.exe
+hxxps[://]badc2server[.]xyz/gate.php
+5d41402abc4b2a76b9719d911017c592
+AAF4C61DDCC5E8A2DABEDE0F3B482CD9AEA9434D
+e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+attacker@evil.com ; operator[at]badc2server.xyz
+CVE-2023-23397 cve-2021-44228
+HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Updater
+C:\\Users\\Public\\svchost32.exe
+Global\\MtxSvcHostRun
+999.1.1.1
+2001:db8::1`;
+
+  // ---- input handlers ----
+  $('btnSample').onclick = () => { $('input').value = SAMPLE; state.source = 'txt'; };
+  $('btnClear').onclick = () => { $('input').value = ''; $('file').value = ''; state.source = 'txt'; resetOutput(); };
+  $('file').onchange = e => {
+    const f = e.target.files[0]; if (!f) return;
+    state.source = /\.csv$/i.test(f.name) ? 'csv' : 'txt';
+    const rd = new FileReader();
+    rd.onload = () => { $('input').value = rd.result; toast(`Loaded ${f.name} as ${state.source.toUpperCase()}`); };
+    rd.readAsText(f);
+  };
+  $('input').addEventListener('input', () => { if ($('file').value) { $('file').value = ''; state.source = 'txt'; } });
+
+  // ---- direction toggle ----
+  $('dirToggle').querySelectorAll('button').forEach(b => b.onclick = () => {
+    state.direction = b.dataset.dir; state.revealed = false;
+    $('dirToggle').querySelectorAll('button').forEach(x => { x.classList.toggle('active', x === b); x.classList.toggle('live', x === b && b.dataset.dir === 'fang'); });
+    $('fangWarn').hidden = state.direction !== 'fang';
+    if (state.result) render();
+  });
+  ['sep','sort','emptyGroups'].forEach(id => $(id).onchange = () => state.result && render());
+
+  // ---- process ----
+  $('btnProcess').onclick = () => {
+    const text = $('input').value;
+    if (!text.trim()) { toast('Nothing to process'); return; }
+    state.result = IOC.process(text, { source: state.source });
+    state.revealed = false;
+    render();
+  };
+  $('btnReveal').onclick = () => { state.revealed = true; render(); };
+
+  function opts() { return { direction: state.direction, separator: $('sep').value, sort: $('sort').checked, emptyGroups: $('emptyGroups').checked }; }
+
+  function render() {
+    const r = state.result, s = r.stats;
+    // stats
+    const stats = [['Tokens in', s.tokens], ['Unique IOCs', s.unique], ['Duplicates removed', s.dupes], ['Rejected', s.rejected], ['Fanged in', s.fangedIn], ['Defanged in', s.defangedIn]];
+    clear($('stats'));
+    for (const [k, v] of stats) { const d = el('div', 'stat'); const b = el('b'); b.textContent = v; const sp = el('span'); sp.textContent = k; d.append(b, sp); $('stats').append(d); }
+    // mode detection message (shown, not silent)
+    let mode = s.defangedIn && s.fangedIn ? 'Mixed input detected — each token routed independently.' : s.defangedIn ? 'Defanged input detected → refang path.' : 'Fanged input detected → defang path.';
+    $('modeInfo').textContent = `${mode} Rendering: ${state.direction === 'fang' ? 'FANGED (live)' : 'DEFANGED (safe)'}.`;
+
+    const gated = state.direction === 'fang' && !state.revealed;
+    $('btnReveal').hidden = !gated;
+    $('output').value = gated ? '[ Live output hidden — click "Reveal live IOCs" to display fanged indicators ]' : IOC.structure(r, opts());
+    ['btnCopy','btnTxt','btnCsv','btnJson','btnMisp','btnStix'].forEach(id => $(id).disabled = gated);
+
+    // table
+    const tb = $('table').querySelector('tbody'); clear(tb);
+    for (const row of IOC.flatten(r, state.direction)) {
+      const tr = el('tr');
+      const t1 = el('td'); t1.textContent = row.label;
+      const t2 = el('td', 'val'); t2.textContent = gated ? '••••••••' : row.value;
+      const t3 = el('td'); const bd = el('span', 'badge ' + (row.inputMode === 'defanged' ? 'def' : 'fang')); bd.textContent = row.inputMode; t3.append(bd);
+      tr.append(t1, t2, t3); tb.append(tr);
+    }
+    const rb = $('rejTable').querySelector('tbody'); clear(rb); $('rejCount').textContent = r.rejected.length;
+    for (const rj of r.rejected) { const tr = el('tr'); const a = el('td', 'val'); a.textContent = rj.token; const b = el('td'); b.textContent = rj.reason; tr.append(a, b); rb.append(tr); }
+  }
+
+  function resetOutput() { state.result = null; $('output').value = ''; clear($('stats')); $('modeInfo').textContent = ''; clear($('table').querySelector('tbody')); clear($('rejTable').querySelector('tbody')); $('rejCount').textContent = '0'; ['btnCopy','btnTxt','btnCsv','btnJson','btnMisp','btnStix'].forEach(id => $(id).disabled = true); $('btnReveal').hidden = true; }
+
+  // ---- exports ----
+  $('btnCopy').onclick = async () => { try { await navigator.clipboard.writeText($('output').value); toast('Copied'); } catch { $('output').select(); document.execCommand('copy'); toast('Copied'); } };
+  $('btnTxt').onclick  = () => download('iocs.txt', $('output').value, 'text/plain');
+  $('btnCsv').onclick  = () => download('iocs.csv', IOC.exportCsv(state.result, state.direction), 'text/csv');
+  $('btnJson').onclick = () => download('iocs.json', IOC.exportJson(state.result, state.direction), 'application/json');
+  $('btnMisp').onclick = () => confirmLive() && download('iocs-misp.json', IOC.exportMisp(state.result), 'application/json');
+  $('btnStix').onclick = () => confirmLive() && download('iocs-stix.json', IOC.exportStix(state.result), 'application/json');
+  function confirmLive() { return confirm('MISP/STIX exports contain FANGED (live) machine-readable values by design. Continue?'); }
+
+  function download(name, content, mime) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([content], { type: mime })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  function el(tag, cls) { const e = document.createElement(tag); if (cls) e.className = cls; return e; }
+  function clear(node) { while (node.firstChild) node.removeChild(node.firstChild); }
+  let tt; function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 1800); }
+
+  // Open ioc-formatter.html#demo to auto-load the sample and process it.
+  if (location.hash === '#demo') { $('btnSample').click(); $('btnProcess').click(); }
+})();
+</script>
+</body>
+</html>
