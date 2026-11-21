@@ -3,21 +3,20 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>IOC Formatter — Prototype v0.1</title>
+    <title>IOC Formatter — Prototype v0.2</title>
     <style>
-      /* ===== Palette (light = default) ===== */
       :root {
         --primary: #2563eb;
         --primary-hover: #1d4ed8;
-        --primary-text-on: #ffffff;
+        --primary-text-on: #fff;
         --secondary-border: #64748b;
         --bg: #f8fafc;
-        --panel: #ffffff;
+        --panel: #fff;
         --border: #e2e8f0;
         --text: #1e293b;
         --muted: #64748b;
         --mono-text: #334155;
-        --row-odd: #ffffff;
+        --row-odd: #fff;
         --row-even: #f1f5f9;
         --safe: #16a34a;
         --warn: #d97706;
@@ -32,11 +31,10 @@
         --chip-email: #14b8a6;
         --chip-cve: #f59e0b;
         --chip-other: #64748b;
-        --field-bg: #ffffff;
+        --field-bg: #fff;
         --shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
         --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
       }
-      /* ===== Dark mode: same hues, inverted neutrals ===== */
       [data-theme="dark"] {
         --primary: #3b82f6;
         --primary-hover: #2563eb;
@@ -122,6 +120,7 @@
         border-radius: 8px;
         padding: 14px;
         box-shadow: var(--shadow);
+        min-width: 0;
       }
       .panel h2 {
         font-size: 12.5px;
@@ -156,7 +155,6 @@
         align-items: center;
         margin: 10px 0;
       }
-      /* Buttons */
       button {
         background: var(--panel);
         color: var(--text);
@@ -216,7 +214,6 @@
       input[type="checkbox"] {
         accent-color: var(--primary);
       }
-      /* Direction toggle */
       .toggle {
         display: inline-flex;
         border: 1px solid var(--border);
@@ -249,7 +246,6 @@
       .warn strong {
         color: var(--warn);
       }
-      /* Stats */
       .stats {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
@@ -285,7 +281,9 @@
       .modeinfo.safe {
         color: var(--safe);
       }
-      /* Tables */
+      .tablewrap {
+        overflow-x: auto;
+      }
       table {
         width: 100%;
         border-collapse: collapse;
@@ -323,7 +321,6 @@
         color: var(--error);
         word-break: break-all;
       }
-      /* Badges */
       .badge {
         display: inline-block;
         font-size: 11px;
@@ -343,7 +340,6 @@
         border-color: var(--warn);
         background: var(--warn-bg);
       }
-      /* IOC type chips (colored by category) */
       .chip {
         display: inline-flex;
         align-items: center;
@@ -424,7 +420,6 @@
     </header>
 
     <main>
-      <!-- ===================== INPUT PANEL (Stage A) ===================== -->
       <section class="panel">
         <h2>1. Input — paste or upload (.txt / .csv)</h2>
         <textarea
@@ -470,7 +465,6 @@
         </div>
       </section>
 
-      <!-- ===================== OUTPUT PANEL (Stage G/H) ===================== -->
       <section class="panel">
         <h2>3. Output — structured &amp; grouped</h2>
         <div class="stats" id="stats"></div>
@@ -501,30 +495,36 @@
 
         <details open>
           <summary>Per-type table</summary>
-          <table id="table">
-            <thead>
-              <tr>
-                <th>Type</th>
-                <th>Value (as rendered)</th>
-                <th>Input mode</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+          <div class="tablewrap">
+            <table id="table">
+              <thead>
+                <tr>
+                  <th>Type</th>
+                  <th>Value (as rendered)</th>
+                  <th>Input mode</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </details>
         <details>
           <summary>
             Rejected / unrecognized tokens (<span id="rejCount">0</span>)
           </summary>
-          <table id="rejTable">
-            <thead>
-              <tr>
-                <th>Token</th>
-                <th>Reason</th>
-              </tr>
-            </thead>
-            <tbody></tbody>
-          </table>
+          <div class="tablewrap">
+            <table id="rejTable">
+              <thead>
+                <tr>
+                  <th>Token</th>
+                  <th>Looks like</th>
+                  <th>Why it was rejected</th>
+                  <th>Suggested fix</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
         </details>
       </section>
     </main>
@@ -771,7 +771,7 @@
             case "domain":
               return defangHost(v);
             case "email":
-              return v.replace("@", "[at]"); // per agreed sample: dots in email domain untouched
+              return v.replace("@", "[at]"); // dots in email domain untouched
             case "url": {
               // scheme://host[:port]/path — defang scheme + host only, path left intact
               const m = v.match(/^([a-z][a-z0-9+.-]*):\/\/([^\/?#]*)(.*)$/i);
@@ -830,11 +830,337 @@
           return dbl === 1 ? groups.length <= 7 : groups.length === 8;
         }
 
+        // ---- Rejection diagnostics: say exactly WHY a token failed -------------------
+        // Returns { suspected, reason, hint } — `suspected` is the IOC type the token
+        // most resembles, `reason` the specific rule it broke, `hint` a suggested fix.
+        function diagnoseDomain(d) {
+          if (d.length > 253)
+            return `Domain is ${d.length} characters; the maximum is 253`;
+          const labels = d.replace(/\.$/, "").split(".");
+          if (labels.length < 2)
+            return `Only one label ("${d}"); a domain needs at least name.tld`;
+          for (const l of labels) {
+            if (!l)
+              return "Empty label (consecutive, leading or trailing dots)";
+            if (l.length > 63)
+              return `Label "${l.slice(0, 12)}…" is ${l.length} characters; the maximum is 63`;
+            const bad = l.match(/[^A-Za-z0-9-]/);
+            if (bad) {
+              const c = bad[0];
+              if (c === "_")
+                return `Label "${l}" contains "_", which is not valid in a hostname`;
+              if (c === "*")
+                return `Label "${l}" contains a wildcard "*"; wildcards are not accepted`;
+              if (/[^\x00-\x7f]/.test(c))
+                return `Label "${l}" contains non-ASCII character "${c}"; use the punycode (xn--) form`;
+              return `Label "${l}" contains invalid character "${c}"`;
+            }
+            if (l.startsWith("-") || l.endsWith("-"))
+              return `Label "${l}" starts or ends with a hyphen`;
+          }
+          const tld = labels[labels.length - 1];
+          if (/^\d+$/.test(tld))
+            return `TLD "${tld}" is all digits, which is not a valid TLD (malformed IP?)`;
+          if (tld.length < 2)
+            return `TLD "${tld}" is too short; it needs at least 2 letters`;
+          if (/\d/.test(tld) && !/^xn--/i.test(tld))
+            return `TLD "${tld}" contains digits`;
+          return null;
+        }
+
+        function diagnoseCore(v) {
+          const out = (suspected, reason, hint = "") => ({
+            suspected,
+            reason,
+            hint,
+          });
+          const nth = (i) => ["1st", "2nd", "3rd", "4th"][i] || `${i + 1}th`;
+          if (!v) return out("—", "Token is empty after cleanup");
+
+          // CVE
+          if (/^cve[-_]/i.test(v)) {
+            const p = v.split("-");
+            if (p.length !== 3)
+              return out(
+                "CVE",
+                `Found ${p.length} dash-separated part(s); expected 3 (CVE-YYYY-NNNN)`,
+                "Example: CVE-2023-23397",
+              );
+            if (!/^\d{4}$/.test(p[1]))
+              return out("CVE", `Year "${p[1]}" must be exactly 4 digits`);
+            return out(
+              "CVE",
+              `Sequence "${p[2]}" must be 4–7 digits (it has ${p[2].length} characters${/\D/.test(p[2]) ? ", including non-digits" : ""})`,
+            );
+          }
+          // Registry key
+          if (/^(HKEY_\w+|HK[A-Z]{1,3})(\\|$)/i.test(v)) {
+            const hive = v.split("\\")[0];
+            if (
+              !/^(HKLM|HKCU|HKCR|HKU|HKCC|HKEY_(LOCAL_MACHINE|CURRENT_USER|CLASSES_ROOT|USERS|CURRENT_CONFIG))$/i.test(
+                hive,
+              )
+            )
+              return out(
+                "Registry key",
+                `"${hive}" is not a recognised registry hive`,
+                "Use HKLM, HKCU, HKCR, HKU, HKCC or the HKEY_* long form",
+              );
+            if (!v.includes("\\"))
+              return out(
+                "Registry key",
+                `Hive "${hive}" has no subkey path after it`,
+                "Expected HIVE\\Subkey\\…",
+              );
+            return out(
+              "Registry key",
+              "Subkey path after the hive is empty or contains control characters",
+            );
+          }
+          // Mutex
+          if (/^(Global|Local|Session\\\d+)\\/i.test(v))
+            return out(
+              "Mutex",
+              "Namespace prefix is present, but the mutex name is empty or contains extra backslashes",
+              "Expected Global\\Name",
+            );
+          // Paths
+          if (/^[A-Za-z]:[\\/]/.test(v))
+            return v[2] === "/"
+              ? out(
+                  "File path",
+                  'Drive path uses "/"; Windows paths need "\\"',
+                  "Example: C:\\Users\\Public\\file.exe",
+                )
+              : out("File path", "Path contains control characters");
+          if (/^\\\\/.test(v))
+            return out(
+              "File path",
+              "UNC path must look like \\\\server\\share\\…",
+            );
+          if (/^%[A-Za-z_]+%/.test(v))
+            return out(
+              "File path",
+              "Environment-variable path needs a backslash after the closing %",
+              "Example: %APPDATA%\\evil.dll",
+            );
+          if (v.startsWith("/"))
+            return out(
+              "File path",
+              v === "/"
+                ? 'Bare "/" has no path segments'
+                : v.includes("//")
+                  ? 'Empty path segment ("//")'
+                  : "Path contains whitespace or control characters",
+            );
+          // URL
+          if (/^(https?|ftps?|sftp):(?!\/\/)/i.test(v))
+            return out("URL", 'Scheme must be followed by "://"');
+          const sm = v.match(/^([A-Za-z][A-Za-z0-9+.-]*):\/\/(.*)$/);
+          if (sm) {
+            if (!/^(https?|ftps?|sftp|tcp|udp|smb|wss?)$/i.test(sm[1]))
+              return out(
+                "URL",
+                `Scheme "${sm[1]}://" is not supported`,
+                "Supported: http, https, ftp, ftps, sftp, tcp, udp, smb, ws, wss",
+              );
+            if (!sm[2])
+              return out("URL", 'Nothing after "://"; the host is missing');
+            return out("URL", "URL contains whitespace or control characters");
+          }
+          // host:port without a scheme
+          const pm = v.match(/^([^:\/]+):(\d{1,5})$/);
+          if (pm && pm[1].includes("."))
+            return out(
+              /^[\d.]+$/.test(pm[1]) ? "IPv4" : "Domain",
+              `Has a port suffix ":${pm[2]}"; host:port is not accepted without a scheme and path`,
+              `Remove the port, or write a full URL such as http://${pm[1]}:${pm[2]}/`,
+            );
+          // Email
+          if (v.includes("@")) {
+            const parts = v.split("@");
+            if (parts.length > 2)
+              return out(
+                "Email",
+                `Contains ${parts.length - 1} "@" characters; an address has exactly one`,
+              );
+            const [l, d] = parts;
+            if (!l) return out("Email", 'Missing local part before "@"');
+            if (!d) return out("Email", 'Missing domain after "@"');
+            const bad = l.match(/[^A-Za-z0-9._%+\-]/);
+            if (bad)
+              return out(
+                "Email",
+                `Local part contains invalid character "${bad[0]}"`,
+              );
+            return out(
+              "Email",
+              `Domain part "${d}" is invalid: ${diagnoseDomain(d) || "does not match domain pattern"}`,
+            );
+          }
+          // IPv4
+          const last = v.match(/^\d{1,3}\.\d{1,3}\.\d{1,3}\.(\S*)$/);
+          if (last && !last[1].includes(".") && !/^\d+$/.test(last[1]))
+            return out(
+              "IPv4",
+              `Looks like an IPv4 address, but the 4th octet "${last[1]}" is not a valid number`,
+            );
+          if (v.includes(".") && /^[\d.]+(\/\S*)?$/.test(v)) {
+            const [addr, cidr] = v.split("/");
+            const o = addr.split(".");
+            if (o.includes(""))
+              return out(
+                "IPv4",
+                "Empty octet (consecutive, leading or trailing dots)",
+              );
+            if (o.length !== 4)
+              return out(
+                "IPv4",
+                `${o.length} number groups separated by dots; an IPv4 address needs exactly 4`,
+                o.length > 4
+                  ? "Could be a version number or an extra octet"
+                  : "One or more octets are missing",
+              );
+            const i = o.findIndex((x) => x.length > 3);
+            if (i >= 0)
+              return out(
+                "IPv4",
+                `${nth(i)} octet "${o[i]}" has more than 3 digits`,
+              );
+            const j = o.findIndex((x) => +x > 255);
+            if (j >= 0)
+              return out(
+                "IPv4",
+                `${nth(j)} octet is ${o[j]}; each octet must be 0–255`,
+              );
+            if (cidr !== undefined) {
+              if (!/^\d+$/.test(cidr))
+                return out("IPv4", `CIDR suffix "/${cidr}" is not a number`);
+              if (+cidr > 32)
+                return out(
+                  "IPv4",
+                  `CIDR prefix /${cidr} is too large; IPv4 allows /0–/32`,
+                );
+            }
+            return out("IPv4", "Malformed IPv4 address");
+          }
+          // Hashes
+          if (/^0x[a-f0-9]+$/i.test(v))
+            return out(
+              "Hash",
+              'Has a "0x" prefix; remove it to get the raw hex digest',
+            );
+          const HL = { 32: "MD5", 40: "SHA1", 64: "SHA256", 128: "SHA512" };
+          if (/^[a-f0-9]{16,}$/i.test(v)) {
+            const near = Object.keys(HL)
+              .map(Number)
+              .reduce((a, b) =>
+                Math.abs(b - v.length) < Math.abs(a - v.length) ? b : a,
+              );
+            const diff = Math.abs(near - v.length);
+            return out(
+              "Hash",
+              `${v.length} hex characters; valid hash lengths are MD5=32, SHA1=40, SHA256=64, SHA512=128`,
+              `Closest is ${HL[near]} (${near}): ${diff} character${diff === 1 ? "" : "s"} ${v.length < near ? "missing" : "extra"}. Check for truncation or copy/paste errors`,
+            );
+          }
+          if (HL[v.length] && /^[a-z0-9]+$/i.test(v)) {
+            const k = v.search(/[^a-f0-9]/i);
+            return out(
+              "Hash",
+              `Length ${v.length} matches ${HL[v.length]}, but character ${k + 1} ("${v[k]}") is not hexadecimal (0–9, a–f)`,
+            );
+          }
+          // IPv6
+          if ((v.match(/:/g) || []).length >= 2 && /^[0-9a-z:.\/]+$/i.test(v)) {
+            const [addr, cidr] = v.split("/");
+            if (/\d+\.\d+\.\d+\.\d+$/.test(addr))
+              return out(
+                "IPv6",
+                "IPv4-embedded IPv6 (e.g. ::ffff:1.2.3.4) is not supported by this prototype",
+              );
+            const badc = addr.match(/[^0-9a-f:]/i);
+            if (badc)
+              return out(
+                "IPv6",
+                `Contains invalid character "${badc[0]}"; only hex digits and ":" are allowed`,
+              );
+            if (cidr !== undefined && (!/^\d+$/.test(cidr) || +cidr > 128))
+              return out(
+                "IPv6",
+                `CIDR prefix "/${cidr}" is invalid; IPv6 allows /0–/128`,
+              );
+            if (/:::/.test(addr))
+              return out(
+                "IPv6",
+                'Contains ":::"; "::" can only compress a run of zero groups',
+              );
+            const dbl = (addr.match(/::/g) || []).length;
+            if (dbl > 1)
+              return out(
+                "IPv6",
+                `"::" appears ${dbl} times; it may be used only once`,
+              );
+            const g = addr.split(":").filter(Boolean);
+            const big = g.find((x) => x.length > 4);
+            if (big)
+              return out(
+                "IPv6",
+                `Group "${big}" has ${big.length} hex digits; the maximum is 4`,
+              );
+            return out(
+              "IPv6",
+              dbl
+                ? `${g.length} groups plus "::"; at most 7 are allowed`
+                : `${g.length} groups without "::"; exactly 8 are required`,
+            );
+          }
+          // Domain / URL host
+          if (v.includes(".")) {
+            const isUrl = /[\/?#]/.test(v);
+            const host = v.split(/[\/?#]/)[0].replace(/:\d{1,5}$/, "");
+            const r = diagnoseDomain(host);
+            if (r)
+              return out(
+                isUrl ? "URL" : "Domain",
+                (isUrl ? "Host part of URL: " : "") + r,
+              );
+          }
+          // Fallbacks
+          if (/^\d+$/.test(v))
+            return out(
+              "Unknown",
+              "Bare number; no IOC type is a plain integer",
+            );
+          if (/[^\x20-\x7e]/.test(v))
+            return out(
+              "Unknown",
+              "Contains non-ASCII or control characters and matches no IOC pattern",
+            );
+          if (/^[A-Za-z][A-Za-z\s-]*$/.test(v))
+            return out(
+              "Unknown",
+              `"${v}" is a plain word: no dot (domain/IP), "@" (email), "://" (URL) or hash/CVE structure`,
+            );
+          return out(
+            "Unknown",
+            'No recognisable structure: no ".", "@", "://", IPv6 colons, hash length, CVE-/HK*\\/drive prefix',
+          );
+        }
+
+        function diagnose(v) {
+          const r = diagnoseCore(v);
+          if (!r.hint && /[\[\]{}()]/.test(v))
+            r.hint =
+              "Contains leftover bracket characters; check for a partially defanged token (e.g. evil[.com)";
+          return r;
+        }
+
         // Order matters: most specific first. Returns {type, value(normalized)} or
-        // {type:'unknown', reason}.
+        // {type:'unknown', suspected, reason, hint}.
         function classify(raw) {
           const v = raw.trim();
-          if (!v) return { type: "unknown", reason: "empty" };
+          if (!v) return { type: "unknown", ...diagnose("") };
           if (RE.cve.test(v)) return { type: "cve", value: v.toUpperCase() };
           if (RE.md5.test(v)) return { type: "md5", value: v.toLowerCase() };
           if (RE.sha1.test(v)) return { type: "sha1", value: v.toLowerCase() };
@@ -856,7 +1182,7 @@
           if (ip)
             return validIpv4(ip)
               ? { type: "ipv4", value: v }
-              : { type: "unknown", reason: "invalid IPv4 octet/CIDR" };
+              : { type: "unknown", ...diagnose(v) };
           if (v.includes(":") && validIpv6(v))
             return { type: "ipv6", value: v.toLowerCase() };
           if (RE.urlNoScheme.test(v))
@@ -868,9 +1194,7 @@
               value: v.toLowerCase().replace(/\.$/, ""),
             };
           if (RE.nixPath.test(v)) return { type: "filepath", value: v };
-          if (/^\d{1,3}(\.\d{1,3}){3}/.test(v))
-            return { type: "unknown", reason: "malformed IPv4" };
-          return { type: "unknown", reason: "no matching IOC pattern" };
+          return { type: "unknown", ...diagnose(v) };
         }
 
         // ---- Stage D3: Normalization helpers -----------------------------------------
@@ -894,7 +1218,7 @@
         }
 
         // ---- Full pipeline: tokens → grouped, deduped, validated records ------------
-        // Returns { groups: {typeId: [{value, inputMode}]}, rejected:[{token,reason}], stats }
+        // Returns { groups: {typeId: [{value, inputMode}]}, rejected:[{token,suspected,reason,hint}], stats }
         function process(text, { source = "txt" } = {}) {
           const tokens =
             source === "csv" ? tokensFromCsv(text) : tokenize(text);
@@ -906,10 +1230,19 @@
             defangedIn = 0;
           for (const raw of tokens) {
             const wasDefanged = looksDefanged(raw); // Stage C
-            const canonical = wasDefanged ? refang(raw) : raw; // Stage E (refang path) or D passthrough
+            const canonical = wasDefanged ? refang(raw) : raw; // Stage E
             const c = classify(canonical); // D1 + D2 + D3
             if (c.type === "unknown") {
-              rejected.push({ token: raw, reason: c.reason });
+              rejected.push({
+                token: raw,
+                suspected: c.suspected,
+                reason:
+                  c.reason +
+                  (wasDefanged && canonical !== raw
+                    ? ` (after refanging: "${canonical}")`
+                    : ""),
+                hint: c.hint,
+              });
               continue;
             }
             wasDefanged ? defangedIn++ : fangedIn++;
@@ -919,7 +1252,7 @@
             if (seen[c.type].has(key)) {
               dupes++;
               continue;
-            } // D4 / E4 dedup per bucket
+            }
             seen[c.type].add(key);
             groups[c.type].push({
               value: c.value,
@@ -1099,6 +1432,7 @@
           refang,
           defang,
           classify,
+          diagnose,
           process,
           structure,
           flatten,
@@ -1327,12 +1661,20 @@ Global\\MtxSvcHostRun
           }
         }
 
+        const OUT_BTNS = [
+          "btnCopy",
+          "btnTxt",
+          "btnCsv",
+          "btnJson",
+          "btnMisp",
+          "btnStix",
+        ];
+
         function render() {
           const full = state.result,
             s = full.stats,
             r = view();
           renderChips(full);
-          // stats
           const stats = [
             ["Tokens in", s.tokens],
             ["Unique IOCs", s.unique],
@@ -1351,8 +1693,7 @@ Global\\MtxSvcHostRun
             d.append(b, sp);
             $("stats").append(d);
           }
-          // mode detection message (shown, not silent)
-          let mode =
+          const mode =
             s.defangedIn && s.fangedIn
               ? "Mixed input detected — each token routed independently."
               : s.defangedIn
@@ -1368,16 +1709,9 @@ Global\\MtxSvcHostRun
           $("output").value = gated
             ? '[ Live output hidden — click "Reveal live IOCs" to display fanged indicators ]'
             : IOC.structure(r, opts());
-          [
-            "btnCopy",
-            "btnTxt",
-            "btnCsv",
-            "btnJson",
-            "btnMisp",
-            "btnStix",
-          ].forEach((id) => ($(id).disabled = gated));
+          OUT_BTNS.forEach((id) => ($(id).disabled = gated));
 
-          // table
+          // per-type table
           const tb = $("table").querySelector("tbody");
           clear(tb);
           for (const row of IOC.flatten(r, state.direction)) {
@@ -1402,16 +1736,24 @@ Global\\MtxSvcHostRun
             tr.append(t1, t2, t3);
             tb.append(tr);
           }
+
+          // rejected table: token | looks like | specific reason | suggested fix
           const rb = $("rejTable").querySelector("tbody");
           clear(rb);
           $("rejCount").textContent = r.rejected.length;
+          $("rejTable").closest("details").open = r.rejected.length > 0;
           for (const rj of r.rejected) {
             const tr = el("tr");
-            const a = el("td", "err");
-            a.textContent = rj.token;
-            const b = el("td");
-            b.textContent = rj.reason;
-            tr.append(a, b);
+            for (const [cls, txt] of [
+              ["err", rj.token],
+              ["", rj.suspected],
+              ["", rj.reason],
+              ["muted", rj.hint || "—"],
+            ]) {
+              const td = el("td", cls);
+              td.textContent = txt;
+              tr.append(td);
+            }
             rb.append(tr);
           }
         }
@@ -1426,14 +1768,7 @@ Global\\MtxSvcHostRun
           clear($("table").querySelector("tbody"));
           clear($("rejTable").querySelector("tbody"));
           $("rejCount").textContent = "0";
-          [
-            "btnCopy",
-            "btnTxt",
-            "btnCsv",
-            "btnJson",
-            "btnMisp",
-            "btnStix",
-          ].forEach((id) => ($(id).disabled = true));
+          OUT_BTNS.forEach((id) => ($(id).disabled = true));
           $("btnReveal").hidden = true;
         }
 
